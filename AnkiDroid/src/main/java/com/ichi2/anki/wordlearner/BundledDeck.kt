@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import anki.import_export.ImportAnkiPackageOptions
 import anki.import_export.ImportAnkiPackageUpdateCondition
 import anki.import_export.ImportResponse
+import com.ichi2.anki.BackupManager
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.common.preferences.sharedPrefs
 import com.ichi2.anki.libanki.Collection
@@ -20,6 +21,7 @@ import java.io.File
  * Imports the deck which is shipped in the app's assets, once per deck version.
  *
  * Notes have stable GUIDs: importing a newer version corrects texts and pictures and keeps the progress.
+ * Words which the newer version does not have any more are removed, see [Repeats].
  */
 object BundledDeck {
     private const val DIR = "wordlearner"
@@ -35,7 +37,10 @@ object BundledDeck {
         val version = bundledVersion(context) ?: return false
         val prefs = context.sharedPrefs()
         val installed = prefs.getString(PREF_VERSION, null)
-        if (installed == version && withCol { decks.byName(WordDeck.ROOT) } != null) return false
+        val repeats = Repeats.load(context)
+        // words of an older deck are also left after an old collection was restored
+        val repeatsAreLeft = withCol { repeats.areLeft(this) }
+        if (installed == version && !repeatsAreLeft && withCol { decks.byName(WordDeck.ROOT) } != null) return false
         Timber.i("importing bundled deck %s (was %s)", version, installed)
         val file =
             withContext(Dispatchers.IO) {
@@ -43,6 +48,7 @@ object BundledDeck {
                     context.assets.open("$DIR/$DECK").use { input -> target.outputStream().use { input.copyTo(it) } }
                 }
             }
+        if (repeatsAreLeft) backup()
         val complete =
             try {
                 var skipped = 0
@@ -60,9 +66,16 @@ object BundledDeck {
             Timber.e("bundled deck %s was not imported completely", version)
             return true
         }
+        if (repeatsAreLeft) withCol { repeats.remove(this) }
         prefs.edit { putString(PREF_VERSION, version) }
         return true
     }
+
+    /** Words are going to be removed: the collection can be restored from "Restore from backup" */
+    private suspend fun backup() =
+        withCol {
+            createBackup(BackupManager.getBackupDirectoryFromCollection(colDb), force = true, waitForCompletion = true)
+        }
 
     private fun import(
         col: Collection,

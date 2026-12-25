@@ -26,11 +26,13 @@ object AnswerChecker {
     /**
      * @param expected the accepted form which is closest to the typed text
      * @param typed the typed text, without a leading article and accepted differences in case and spelling
+     * @param similar the word with nearly the same meaning which was typed instead
      */
     data class Result(
         val verdict: Verdict,
         val expected: String,
         val typed: String,
+        val similar: SimilarWord? = null,
     )
 
     const val MIN_LENGTH_FOR_TYPO = 6
@@ -38,6 +40,26 @@ object AnswerChecker {
     private val ARTICLE = Regex("^(der|die|das|ein|eine)(\\s*/\\s*(der|die|das))?\\s+(?=\\S)", RegexOption.IGNORE_CASE)
     private val SPACES = Regex("\\s+")
     private val DIGRAPHS = listOf("ae" to "ä", "oe" to "ö", "ue" to "ü", "ss" to "ß")
+
+    /**
+     * @param accepted forms separated by `|`, the first one is the canonical form
+     * @param similar words which mean nearly the same, see [SimilarWord.accepted]
+     */
+    fun check(
+        accepted: String,
+        typed: String,
+        similar: List<SimilarWord>,
+    ): Result {
+        val own = check(accepted, typed)
+        if (own.verdict == Verdict.CORRECT) return own
+        val others = similar.map { it to check(it.forms, typed) }
+        // "vorschreiben" is one letter away from "verschreiben", but it is another word and not a typo
+        val (word, result) =
+            others.firstOrNull { it.second.verdict == Verdict.CORRECT }
+                ?: others.firstOrNull { own.verdict == Verdict.WRONG && it.second.verdict.accepted }
+                ?: return own
+        return if (word.accepted) result.copy(similar = word) else own.copy(verdict = Verdict.WRONG, similar = word)
+    }
 
     /** @param accepted forms separated by `|`, the first one is the canonical form */
     fun check(

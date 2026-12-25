@@ -13,6 +13,8 @@ import com.ichi2.anki.libanki.TemplateManager.TemplateRenderContext.TemplateRend
 import com.ichi2.anki.libanki.template.MathJax
 import com.ichi2.anki.multimedia.expandSounds
 import com.ichi2.anki.reviewer.ReviewerCustomFonts
+import com.ichi2.anki.wordlearner.SenseRotation
+import com.ichi2.anki.wordlearner.WordDeck
 import timber.log.Timber
 
 /**
@@ -37,6 +39,7 @@ class AndroidCardRenderContext(
     ): RenderedCard {
         // obtain the libAnki-rendered card
         var content: String = if (side == SingleCardSide.FRONT) card.question(col) else card.answer(col)
+        if (WordDeck.isWordCard(col, card)) content = SenseRotation.apply(content, card.reps)
         // IRI-encodes media: `foo bar` -> `foo%20bar`
         content = col.media.escapeMediaFilenames(content)
         // produces either an <input> or <span>...</span> to denote typed input

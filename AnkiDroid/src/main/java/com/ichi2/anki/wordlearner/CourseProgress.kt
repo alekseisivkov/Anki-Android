@@ -196,13 +196,15 @@ data class CourseProgress(
             val did =
                 col.db
                     .queryLongList(
+                        // a word which is learned again after a reset (see Repeats) is not where the course goes on
                         "select case when odid != 0 then odid else did end from cards " +
-                            "where $inDecks and queue = 0 order by due, ord limit 1",
+                            "where $inDecks and queue = 0 and id not in (select cid from revlog where ease > 0) " +
+                            "order by due, ord limit 1",
                     ).firstOrNull()
                     ?: col.db
                         .queryLongList(
                             "select case when c.odid != 0 then c.odid else c.did end from revlog r " +
-                                "join cards c on c.id = r.cid where $cardInDecks order by r.id desc limit 1",
+                                "join cards c on c.id = r.cid where r.ease > 0 and $cardInDecks order by r.id desc limit 1",
                         ).firstOrNull()
                     ?: return null
             return col.decks.name(did).let(::parsePart)

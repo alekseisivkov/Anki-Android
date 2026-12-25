@@ -12,6 +12,7 @@ import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.servicelayer.LanguageHint
 import com.ichi2.anki.servicelayer.LanguageHintService.languageHint
 import com.ichi2.anki.wordlearner.AnswerChecker
+import com.ichi2.anki.wordlearner.SimilarWord
 import com.ichi2.anki.wordlearner.WordDeck
 import org.intellij.lang.annotations.Language
 import timber.log.Timber
@@ -50,6 +51,11 @@ class TypeAnswer(
     /** Verdict of [AnswerChecker] on the last answer, `null` if this card is not checked by it */
     var verdict: AnswerChecker.Verdict? = null
         private set
+
+    /** Words which mean nearly the same as the answer, for [AnswerChecker] */
+    private var similar: List<SimilarWord> = emptyList()
+
+    private var resources: Resources? = null
 
     /** What the learner actually typed (externally mutable) */
     var input = ""
@@ -96,6 +102,13 @@ class TypeAnswer(
         correct = null
         verdict = null
         forgiving = WordDeck.isWordCard(col, card)
+        resources = res
+        similar =
+            card
+                .note(col)
+                .takeIf { forgiving && SimilarWord.FIELD in it }
+                ?.let { SimilarWord.parse(it.getItem(SimilarWord.FIELD)) }
+                .orEmpty()
         val q = card.question(col)
         val m = PATTERN.matcher(q)
         if (!m.find()) {
@@ -221,15 +234,31 @@ class TypeAnswer(
 
         val comparisonText =
             if (forgiving && correct != null) {
-                val result = AnswerChecker.check(correctAnswer, userAnswer)
+                val result = AnswerChecker.check(correctAnswer, userAnswer, similar)
                 verdict = result.verdict
                 val shown = if (result.verdict == AnswerChecker.Verdict.CORRECT) result.expected else result.typed
-                CollectionManager.compareAnswer(result.expected, shown, combining)
+                CollectionManager.compareAnswer(result.expected, shown, combining) + explanation(result, correctAnswer)
             } else {
                 CollectionManager.compareAnswer(correctAnswer, userAnswer, combining)
             }
         append(Matcher.quoteReplacement(comparisonText))
         return m.replaceAll(sb.toString())
+    }
+
+    /** Why another word with nearly the same meaning is a mistake, or that it is not one */
+    private fun explanation(
+        result: AnswerChecker.Result,
+        correctAnswer: String,
+    ): String {
+        val word = result.similar ?: return ""
+        val asked = correctAnswer.substringBefore('|')
+        val text =
+            if (word.accepted) {
+                resources?.getString(R.string.wordlearner_similar_accepted, word.name, asked)
+            } else {
+                resources?.getString(R.string.wordlearner_similar_wrong, word.name, word.meaning, asked)
+            }
+        return "<div class=similar>${text.orEmpty()}</div>"
     }
 
     companion object {

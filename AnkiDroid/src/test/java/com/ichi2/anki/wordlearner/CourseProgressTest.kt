@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.libanki.CardId
 import com.ichi2.anki.libanki.Note
+import com.ichi2.anki.libanki.sched.SetDueDateDays
 import com.ichi2.anki.wordlearner.CourseProgress.Part
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -148,6 +149,22 @@ class CourseProgressTest : RobolectricTest() {
     }
 
     @Test
+    fun `a word which is learned again does not move the current part back`() {
+        val again = addWords(2)
+        val studied = addWords(1, TEIL_2)
+        addWords(1, TEIL_3)
+        val started = (again + studied).flatMap { it.wordCards() }
+        col.sched.setDueDate(started, SetDueDateDays("20")) // unlike a change of the table, it remembers the position
+        started.forEach { answer(it, daysAgo = 3) }
+        col.sched.forgetCards(again.first().wordCards(), restorePosition = true, resetCounts = true)
+        assertEquals(Part("A2", 1, 3), progress().current)
+
+        // everything else was started: the reset is not an answer either
+        col.sched.suspendCards(col.findCards("is:new"))
+        assertEquals(Part("A2", 1, 2), progress().current)
+    }
+
+    @Test
     fun `the pace needs a week of history`() {
         assertNull(CourseProgress.pace(emptyList()))
         assertNull(CourseProgress.pace(listOf(0, 0, -5)))
@@ -200,5 +217,7 @@ class CourseProgressTest : RobolectricTest() {
     companion object {
         private const val DAY = 86_400L
         private const val TEIL_1 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 1"
+        private const val TEIL_2 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 2"
+        private const val TEIL_3 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 3"
     }
 }

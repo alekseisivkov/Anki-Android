@@ -13,6 +13,8 @@
     <string name="wordlearner_swipe_forgotten" translatable="false">← Не помню</string>
     <string name="wordlearner_swipe_next_correct" translatable="false">Дальше · верно</string>
     <string name="wordlearner_swipe_next_wrong" translatable="false">Дальше · не помню</string>
+    <string name="wordlearner_similar_wrong" translatable="false">&lt;b>%1$s&lt;/b> — %2$s, а здесь нужно &lt;b>%3$s&lt;/b></string>
+    <string name="wordlearner_similar_accepted" translatable="false">&lt;b>%1$s&lt;/b> тоже подходит, на карточке — &lt;b>%2$s&lt;/b></string>
     <string name="wordlearner_decks" maxLength="28" translatable="false">Колоды</string>
     <string name="wordlearner_progress" maxLength="28" translatable="false">Прогресс</string>
     <string name="wordlearner_progress_help" translatable="false">Как считается</string>
