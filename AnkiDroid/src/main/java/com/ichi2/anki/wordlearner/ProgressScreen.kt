@@ -25,12 +25,14 @@ import androidx.lifecycle.lifecycleScope
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.LocalDate
 
 /**
- * The screen the app opens with: progress towards the whole course, the day, and "Начать учиться".
+ * The screen the app opens with: progress towards the whole active course, the day, and "Начать учиться".
  *
  * It takes the place of the deck list inside the deck picker, so the startup of the deck picker is unchanged.
  * The deck list is one tap away in the toolbar, and Back returns from it. Without the word deck, the deck list is shown.
@@ -49,8 +51,8 @@ class ProgressScreen(
     /** The user asked for the deck list */
     private var wantsDeckList = false
     private var rendered = false
+    private var id: CourseId? = null
     private var course: Course? = null
-    private var courseLoaded = false
 
     /** Returns from the deck list to the progress screen */
     val backCallback =
@@ -89,7 +91,8 @@ class ProgressScreen(
         }
         activity.addMenuProvider(menuProvider, activity)
         // imported on an earlier start: open with the progress screen, not with a glimpse of the deck list
-        if (BundledDeck.wasImported(activity)) {
+        id = ActiveCourse.get(activity)
+        if (id?.let { BundledDeck.wasImported(activity, it) } == true) {
             available = true
             update()
         }
@@ -111,17 +114,17 @@ class ProgressScreen(
 
     @VisibleForTesting
     suspend fun reload() {
-        // the course file is small: read with the collection, off the main thread
-        val (course, progress) =
-            withCol {
-                if (!courseLoaded) {
-                    this@ProgressScreen.course = Course.load(activity)
-                    courseLoaded = true
-                }
-                this@ProgressScreen.course to if (decks.byName(WordDeck.ROOT) == null) null else CourseProgress.compute(this, course)
-            }
+        val id = ActiveCourse.resolve(activity)
+        if (id != this.id || course == null) {
+            this.id = id
+            course = id?.let { withContext(Dispatchers.IO) { Course.load(activity, it) } }
+            activity.invalidateOptionsMenu()
+        }
+        val course = course
+        val progress =
+            id?.let { withCol { if (decks.byName(it.root) == null) null else CourseProgress.compute(this, it, course) } }
         available = progress != null
-        if (progress != null) render(ProgressText.of(progress, course, LocalDate.now()), progress)
+        if (progress != null) render(ProgressText.of(progress, course, LocalDate.now(), id), progress)
         update()
     }
 
@@ -217,6 +220,10 @@ class ProgressScreen(
             override fun onPrepareMenu(menu: Menu) {
                 menu.findItem(R.id.wordlearner_show_decks)?.isVisible = available && isShown
                 menu.findItem(R.id.wordlearner_show_progress)?.isVisible = available && !isShown
+                menu.findItem(R.id.wordlearner_course)?.apply {
+                    isVisible = id != null && CourseId.bundled(activity).size > 1
+                    title = activity.getString(R.string.wordlearner_course_menu, id?.shortTitle)
+                }
             }
 
             override fun onMenuItemSelected(item: MenuItem): Boolean =
@@ -227,6 +234,10 @@ class ProgressScreen(
                     }
                     R.id.wordlearner_show_progress -> {
                         showDeckList(false)
+                        true
+                    }
+                    R.id.wordlearner_course -> {
+                        CourseDialog.show(activity, active = id)
                         true
                     }
                     else -> false

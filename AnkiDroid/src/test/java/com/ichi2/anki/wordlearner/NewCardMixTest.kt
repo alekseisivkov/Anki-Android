@@ -17,10 +17,10 @@ import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 class NewCardMixTest : RobolectricTest() {
-    private fun root(): Deck = assertNotNull(col.decks.byName(WordDeck.ROOT))
+    private fun root(): Deck = assertNotNull(col.decks.byName("Deutsch"))
 
     private fun addWords(count: Int) {
-        val did = addDeck("${WordDeck.ROOT}::A2::Lektion 01::Teil 1")
+        val did = addDeck("Deutsch::A2::Lektion 01::Teil 1")
         repeat(count) {
             val note = addBasicNote("w$it", "b")
             note.notetype // the deck is set on the card
@@ -29,20 +29,26 @@ class NewCardMixTest : RobolectricTest() {
         col.decks.select(root().id)
     }
 
-    /** First answer [daysAgo] + 5 days ago, then one answer [daysAgo] days ago */
+    /** Suspended words of [deck]: first answer [daysAgo] + 5 days ago, then one answer [daysAgo] days ago */
     private fun addHistory(
         answers: Int,
         correct: Int,
         daysAgo: Int = 1,
+        deck: String = "Deutsch::A2::Lektion 01::Teil 1",
     ) {
         val cutoff = col.sched.dayCutoff
+        val did = addDeck(deck)
         repeat(answers) {
+            val cards = addBasicNote("known $deck $it", "b").cardIds(col)
+            col.setDeck(cards, did)
+            col.sched.suspendCards(cards)
+
             fun insert(
                 days: Int,
                 ease: Int,
             ) {
                 val id = (cutoff - days * 86_400L - 40_000L) * 1000 + it
-                col.db.execute("insert into revlog values (?,?,0,?,1,1,2500,1000,1)", id, 1_000_000L + it, ease)
+                col.db.execute("insert into revlog values (?,?,0,?,1,1,2500,1000,1)", id, cards.single(), ease)
             }
             insert(daysAgo + 5, 1)
             insert(daysAgo, if (it < correct) 3 else 1)
@@ -68,14 +74,22 @@ class NewCardMixTest : RobolectricTest() {
     fun `success ignores the day a card was introduced`() {
         addWords(1)
         addHistory(answers = 20, correct = 15)
-        assertEquals(Success(samples = 20, correct = 15), NewCardMix.success(col))
+        assertEquals(Success(samples = 20, correct = 15), NewCardMix.success(col, CourseId.PLUSPUNKT))
     }
 
     @Test
     fun `success ignores old words`() {
         addWords(1)
         addHistory(answers = 20, correct = 15, daysAgo = 40)
-        assertEquals(0, NewCardMix.success(col).samples)
+        assertEquals(0, NewCardMix.success(col, CourseId.PLUSPUNKT).samples)
+    }
+
+    @Test
+    fun `each course has its own success`() {
+        addHistory(answers = 20, correct = 15)
+        addHistory(answers = 30, correct = 30, daysAgo = 2, deck = "Netzwerk::A2::Kapitel 01::Teil 1")
+        assertEquals(Success(samples = 20, correct = 15), NewCardMix.success(col, CourseId.PLUSPUNKT))
+        assertEquals(Success(samples = 30, correct = 30), NewCardMix.success(col, CourseId.NETZWERK))
     }
 
     @Test
@@ -124,7 +138,7 @@ class NewCardMixTest : RobolectricTest() {
     fun `buried siblings are used when there is nothing else`() {
         addWords(2)
         NewCardMix.ensureAvailable(col)
-        col.sched.buryCards(col.findCards("deck:${WordDeck.ROOT}"), manual = false)
+        col.sched.buryCards(col.findCards("deck:Deutsch"), manual = false)
         assertNull(col.sched.currentQueueState())
         assertTrue(NewCardMix.extend(col))
     }
@@ -157,11 +171,20 @@ class NewCardMixTest : RobolectricTest() {
     }
 
     @Test
+    fun `preparing one course does not change the other`() {
+        addWords(30)
+        val other = addDeck("Netzwerk")
+        NewCardMix.prepareToday(col, CourseId.PLUSPUNKT)
+        assertFalse(root().isNull("newLimitToday"))
+        assertTrue(assertNotNull(col.decks.getLegacy(other)).isNull("newLimitToday"))
+    }
+
+    @Test
     fun `the portion of the day is prepared without opening the deck`() {
         addWords(30)
         addHistory(answers = 20, correct = 5)
         col.decks.select(1)
-        NewCardMix.prepareToday(col)
+        NewCardMix.prepareToday(col, CourseId.PLUSPUNKT)
         // not deckDueTree(): it uses the mocked time, but limits are stored for the day of the backend
         val tree = col.backend.deckTree(now = System.currentTimeMillis() / 1000)
         assertEquals(4, assertNotNull(col.decks.findDeckInTree(tree, root().id)).newCount)

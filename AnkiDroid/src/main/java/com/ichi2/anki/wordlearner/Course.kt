@@ -9,7 +9,7 @@ import timber.log.Timber
 import java.io.IOException
 
 /**
- * Every word of the course, including the lessons which are not in the app yet.
+ * Every word of a [course][CourseId], including the lessons which are not in the app yet.
  *
  * Written by the deck builder next to the deck (`course.json` in the app's assets).
  */
@@ -30,7 +30,7 @@ data class Course(
     )
 
     companion object {
-        private const val FILE = "wordlearner/course.json"
+        private const val FILE = "course.json"
 
         fun parse(json: String): Course {
             val root = JSONObject(json)
@@ -55,11 +55,14 @@ data class Course(
         }
 
         /** `null` when the app was built without the private word data */
-        fun load(context: Context): Course? =
+        fun load(
+            context: Context,
+            course: CourseId,
+        ): Course? =
             try {
                 parse(
                     context.assets
-                        .open(FILE)
+                        .open("${course.assets}/$FILE")
                         .bufferedReader()
                         .use { it.readText() },
                 )

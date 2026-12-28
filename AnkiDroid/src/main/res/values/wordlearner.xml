@@ -4,7 +4,7 @@
     <string name="wordlearner_next" translatable="false">Дальше</string>
     <string name="wordlearner_actually_correct" translatable="false">Всё-таки верно</string>
     <string name="wordlearner_start" translatable="false">Начать учиться</string>
-    <string name="wordlearner_no_deck" translatable="false">Колода «Deutsch» не найдена</string>
+    <string name="wordlearner_no_deck" translatable="false">Колода «%1$s» не найдена</string>
     <string name="wordlearner_answer_hint" translatable="false">Слово по-немецки</string>
     <string name="wordlearner_gesture_hint" translatable="false">Тяните карточку: вправо — помню, влево — не помню. Касание — ответ.</string>
     <string name="wordlearner_gesture_hint_ok" translatable="false">Понятно</string>
@@ -23,4 +23,9 @@
     <string name="wordlearner_progress_ahead" translatable="false">впереди</string>
     <string name="wordlearner_progress_today" translatable="false">Сегодня</string>
     <string name="wordlearner_progress_next" translatable="false">Дальше</string>
+    <string name="wordlearner_course_menu" maxLength="28" translatable="false">Курс: %1$s</string>
+    <string name="wordlearner_course_title" maxLength="28" translatable="false">Курс</string>
+    <string name="wordlearner_course_note" translatable="false">У каждого курса свои слова и свой прогресс. Если сменить курс, прогресс обоих сохранится.</string>
+    <string name="wordlearner_course_first_title" translatable="false">Какой курс учить?</string>
+    <string name="wordlearner_course_first_note" translatable="false">Потом курс можно сменить в меню ⋮ на главном экране.</string>
 </resources>

@@ -43,28 +43,32 @@ object NewCardMix {
 
     /** Called before a deck is opened: there is always something to study, unless every word was introduced. */
     fun ensureAvailable(col: Collection) {
-        val deck = selectedWordDeck(col) ?: return
-        prepareToday(col, deck)
+        val (deck, course) = selectedWordDeck(col) ?: return
+        prepareToday(col, deck, course)
         if (col.sched.currentQueueState() == null) extend(col)
     }
 
-    /** Called when the app starts: the deck list shows the portion with which the session will begin */
-    fun prepareToday(col: Collection) {
-        col.decks.byName(WordDeck.ROOT)?.let { prepareToday(col, it) }
+    /** Called when the app starts or [course] becomes active: the deck list shows the portion with which the session will begin */
+    fun prepareToday(
+        col: Collection,
+        course: CourseId,
+    ) {
+        col.decks.byName(course.root)?.let { prepareToday(col, it, course) }
     }
 
     private fun prepareToday(
         col: Collection,
         deck: Deck,
+        course: CourseId,
     ) {
         if (todaysLimit(col, deck) == null) {
-            setLimit(col, deck, introducedToday(col, deck) + portion(success(col)))
+            setLimit(col, deck, introducedToday(col, deck) + portion(success(col, course)))
         }
     }
 
     /** Called after an answer */
     fun onAnswered(col: Collection) {
-        val deck = selectedWordDeck(col) ?: return
+        val (deck, course) = selectedWordDeck(col) ?: return
         val introduced = introducedToday(col, deck)
         val limit = todaysLimit(col, deck) ?: return
         // without reviews, a held portion would be replaced by another one after every new card
@@ -75,7 +79,7 @@ object NewCardMix {
                     ?.counts
                     ?.rev ?: 0
             ) > 0
-        if (limit > introduced && reviewsDue && holdsNewCards(success(col))) {
+        if (limit > introduced && reviewsDue && holdsNewCards(success(col, course))) {
             Timber.i("holding new cards back")
             setLimit(col, deck, introduced)
         }
@@ -87,8 +91,8 @@ object NewCardMix {
      * @return whether the deck has cards to study now
      */
     fun extend(col: Collection): Boolean {
-        val deck = selectedWordDeck(col) ?: return false
-        val portion = portion(success(col))
+        val (deck, course) = selectedWordDeck(col) ?: return false
+        val portion = portion(success(col, course))
         Timber.i("adding %d new cards", portion)
         setLimit(col, deck, introducedToday(col, deck) + portion)
         if (col.sched.currentQueueState() != null) return true
@@ -98,19 +102,24 @@ object NewCardMix {
     }
 
     /**
-     * The first answers of a day to cards which were introduced on an earlier day of the last month.
+     * The first answers of a day to cards of [course] which were introduced on an earlier day of the last month.
      * The answers of the day when a card was introduced say nothing about remembering it.
      */
-    fun success(col: Collection): Success {
+    fun success(
+        col: Collection,
+        course: CourseId,
+    ): Success {
         // must start with "select": the backend discards the undo history after any other statement
         val cutoff = col.sched.dayCutoff
         val since = (cutoff - 31 * DAY) * 1000
+        val dids = course.deckIds(col)
         val ratings =
             col.db.queryLongList(
                 """
                 select r.ease from (
                   select cid, min(id) as fid, (id / 1000 - $cutoff) / $DAY as day
-                  from revlog where id > $since and ease > 0 and type < 3 group by cid, day
+                  from revlog where id > $since and ease > 0 and type < 3
+                    and cid in (select id from cards where did in ($dids) or odid in ($dids)) group by cid, day
                 ) f join revlog r on r.id = f.fid
                 where (select min(x.id) from revlog x where x.cid = f.cid and x.ease > 0 and x.type < 3)
                   between $since and ($cutoff + (f.day - 1) * $DAY) * 1000
@@ -120,8 +129,11 @@ object NewCardMix {
         return Success(samples = ratings.size, correct = ratings.count { it > 1 })
     }
 
-    private fun selectedWordDeck(col: Collection): Deck? =
-        col.decks.getLegacy(col.decks.selected())?.takeIf { it.isNormal && WordDeck.isWordDeck(it.name) }
+    /** A deck of any course: a deck of the other course can be opened in the deck list */
+    private fun selectedWordDeck(col: Collection): Pair<Deck, CourseId>? {
+        val deck = col.decks.getLegacy(col.decks.selected())?.takeIf { it.isNormal } ?: return null
+        return CourseId.ofDeck(deck.name)?.let { deck to it }
+    }
 
     private fun introducedToday(
         col: Collection,

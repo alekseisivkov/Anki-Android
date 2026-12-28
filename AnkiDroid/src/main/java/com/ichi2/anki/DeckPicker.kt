@@ -194,7 +194,10 @@ import com.ichi2.anki.utils.ext.setImageDrawableSafe
 import com.ichi2.anki.utils.ext.showDialogFragment
 import com.ichi2.anki.widgets.DeckAdapter
 import com.ichi2.anki.widgets.DeckHierarchyLinesDecoration
+import com.ichi2.anki.wordlearner.ActiveCourse
 import com.ichi2.anki.wordlearner.BundledDeck
+import com.ichi2.anki.wordlearner.CourseDialog
+import com.ichi2.anki.wordlearner.CourseId
 import com.ichi2.anki.wordlearner.NewCardMix
 import com.ichi2.anki.wordlearner.ProgressScreen
 import com.ichi2.anki.wordlearner.StartStudyingButton
@@ -602,6 +605,7 @@ open class DeckPicker :
             floatingActionButtonBinding.fabBGLayout,
         ) { launchCatchingTask { startStudying() } }
         progressScreen.attach(deckPickerBinding.root)
+        CourseDialog.listen(this) { launchCatchingTask { openCourse(it) } }
 
         shortAnimDuration = resources.getInteger(android.R.integer.config_shortAnimTime)
 
@@ -1843,9 +1847,8 @@ open class DeckPicker :
      */
     private fun onFinishedStartup() {
         launchCatchingTask {
-            withProgress { BundledDeck.importIfNeeded(this@DeckPicker) }
-            withCol { NewCardMix.prepareToday(this) }
-            updateDeckList()
+            val course = ActiveCourse.resolve(this@DeckPicker)
+            if (course != null) openCourse(course) else CourseDialog.show(this@DeckPicker, active = null)
         }
         launchCatchingTask {
             if (!automaticSync()) {
@@ -2373,19 +2376,35 @@ open class DeckPicker :
         reviewLauncher.navigate(ReviewDeckDestination.CurrentDeck)
     }
 
-    /** "Начать учиться": the word deck, straight into the study screen */
+    /** At startup with the active course, or with the course which was chosen in [CourseDialog] */
+    @VisibleForTesting
+    suspend fun openCourse(course: CourseId) {
+        val isNew = course != ActiveCourse.get(this)
+        withProgress { BundledDeck.importIfNeeded(this@DeckPicker, course) }
+        // only now: when the import fails, the old course stays
+        ActiveCourse.set(this, course)
+        withCol {
+            if (isNew) decks.byName(course.root)?.let { decks.select(it.id) }
+            NewCardMix.prepareToday(this, course)
+        }
+        if (isNew) progressScreen.showDeckList(false)
+        updateDeckList()
+    }
+
+    /** "Начать учиться": the active course, straight into the study screen */
     @VisibleForTesting
     suspend fun startStudying() {
         Timber.i("DeckPicker:: start studying")
+        val course = ActiveCourse.resolve(this) ?: return CourseDialog.show(this, active = null)
         val did =
-            withCol { StartStudyingButton.deckToStudy(this) }
+            withCol { StartStudyingButton.deckToStudy(this, course) }
                 ?: run {
                     // the button was tapped before the import at startup had finished, or it failed
-                    withProgress { BundledDeck.importIfNeeded(this@DeckPicker) }
-                    withCol { StartStudyingButton.deckToStudy(this) }
+                    withProgress { BundledDeck.importIfNeeded(this@DeckPicker, course) }
+                    withCol { StartStudyingButton.deckToStudy(this, course) }
                 }
         if (did == null) {
-            showSnackbar(R.string.wordlearner_no_deck)
+            showSnackbar(getString(R.string.wordlearner_no_deck, course.root))
             return
         }
         handleDeckSelection(did, DeckSelectionType.SKIP_STUDY_OPTIONS)

@@ -8,6 +8,7 @@ import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -59,7 +60,7 @@ class ProgressTextTest {
 
     @Test
     fun `before the first session the course is the goal, without numbers of a day`() {
-        val text = ProgressText.of(fresh, course, date)
+        val text = ProgressText.of(fresh, course, date, CourseId.PLUSPUNKT)
         assertEquals("2391", text.heroNumber)
         assertEquals("слово в курсе", text.heroLabel.plain())
         assertNotNull(text.heroNote)
@@ -72,7 +73,7 @@ class ProgressTextTest {
 
     @Test
     fun `after a session the remembered words are the goal`() {
-        val text = ProgressText.of(studying, course, date)
+        val text = ProgressText.of(studying, course, date, CourseId.PLUSPUNKT)
         assertEquals("12", text.heroNumber)
         assertEquals("слов запомнено из 2391", text.heroLabel.plain())
         assertEquals("45", text.inProgress)
@@ -94,7 +95,7 @@ class ProgressTextTest {
 
     @Test
     fun `while no word can be remembered yet, the hero says when the first will be`() {
-        val text = ProgressText.of(studying.copy(remembered = 0), course, date)
+        val text = ProgressText.of(studying.copy(remembered = 0), course, date, CourseId.PLUSPUNKT)
         assertEquals("0", text.heroNumber)
         assertContains(assertNotNull(text.heroNote).plain(), "недели через три")
         assertEquals(true, text.legend)
@@ -102,18 +103,19 @@ class ProgressTextTest {
 
     @Test
     fun `one remembered word`() {
-        assertEquals("слово запомнено из 2391", ProgressText.of(studying.copy(remembered = 1), course, date).heroLabel.plain())
+        val text = ProgressText.of(studying.copy(remembered = 1), course, date, CourseId.PLUSPUNKT)
+        assertEquals("слово запомнено из 2391", text.heroLabel.plain())
     }
 
     @Test
     fun `without enough answers the success rate is not guessed`() {
-        val text = ProgressText.of(studying.copy(success = NewCardMix.Success(4, 4)), course, date)
+        val text = ProgressText.of(studying.copy(success = NewCardMix.Success(4, 4)), course, date, CourseId.PLUSPUNKT)
         assertEquals("—", assertNotNull(text.today)[2].value)
     }
 
     @Test
     fun `the pace gives a date for the whole course`() {
-        val text = ProgressText.of(studying.copy(wordsPerDay = 6.0), course, date)
+        val text = ProgressText.of(studying.copy(wordsPerDay = 6.0), course, date, CourseId.PLUSPUNKT)
         assertEquals("Темп 6 новых слов в день", assertNotNull(text.ahead7).last().let { "${it.label} ${it.value}" }.plain())
         // 2334 words at 6 a day: 389 days
         assertEquals("При таком темпе весь курс будет начат к декабрю 2027 года.", assertNotNull(text.outlook).plain())
@@ -127,14 +129,14 @@ class ProgressTextTest {
 
     @Test
     fun `when every word of the app was started, the next lesson is awaited`() {
-        val text = ProgressText.of(studying.copy(remembered = 20, inProgress = 49, wordsPerDay = 6.0), course, date)
+        val text = ProgressText.of(studying.copy(remembered = 20, inProgress = 49, wordsPerDay = 6.0), course, date, CourseId.PLUSPUNKT)
         assertEquals("Все слова приложения начаты. Новые появятся со следующим уроком.", assertNotNull(text.outlook).plain())
         assertEquals(listOf("Завтра", "За неделю"), assertNotNull(text.ahead7).map { it.label.plain() })
     }
 
     @Test
     fun `the explanation names the course and what the app has`() {
-        val help = ProgressText.of(studying, course, date).help.plain()
+        val help = ProgressText.of(studying, course, date, CourseId.PLUSPUNKT).help.plain()
         assertContains(help, "интервалом от 21 дня")
         assertContains(help, "В курсе 2391 слово: A2 — 1174, B1 — 1217. В приложении пока 69: A2, урок 1.")
     }
@@ -144,5 +146,17 @@ class ProgressTextTest {
         assertEquals("к марту", Russian.byDate(LocalDate.of(2026, 3, 30), LocalDate.of(2026, 1, 2)).plain())
         assertEquals("через 12 дней", Russian.byDate(date.plusDays(12), date).plain())
         assertEquals("через 1 день", Russian.byDate(date.plusDays(1), date).plain())
+    }
+
+    @Test
+    fun `the second course has chapters`() {
+        val lessons = List(12) { Course.Lesson(it + 1, 90, 90) }
+        val course = Course(1090, listOf(Course.Level("A2", 1090, lessons)))
+        val text = ProgressText.of(studying.copy(courseWords = 1090, wordsInApp = 1090), course, date, CourseId.NETZWERK)
+        assertEquals("A2, глава 1, часть 2", text.current)
+        assertContains(text.help.plain(), "A2, главы 1–12")
+        assertFalse("урок" in text.help)
+        assertEquals("1090 слов, 12 глав", ProgressText.size(course, CourseId.NETZWERK).plain())
+        assertEquals("2391 слово, 3 урока", ProgressText.size(this.course, CourseId.PLUSPUNKT).plain())
     }
 }

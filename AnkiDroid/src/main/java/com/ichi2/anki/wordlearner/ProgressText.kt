@@ -2,6 +2,7 @@
 
 package com.ichi2.anki.wordlearner
 
+import com.ichi2.anki.wordlearner.CourseId.LessonWord
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -41,6 +42,7 @@ data class ProgressText(
             p: CourseProgress,
             course: Course?,
             date: LocalDate,
+            id: CourseId,
         ): ProgressText {
             val fresh = p.isFresh
             return ProgressText(
@@ -64,11 +66,11 @@ data class ProgressText(
                 remembered = "${p.remembered}",
                 inProgress = "${p.inProgress}",
                 ahead = "${p.ahead}",
-                help = help(p, course),
+                help = help(p, course, id.lesson),
                 today = if (fresh) null else today(p),
-                current = p.current?.let(::part),
+                current = p.current?.let { part(it, id.lesson) },
                 ahead7 = if (p.started == 0) null else ahead7(p),
-                outlook = if (p.started == 0) null else outlook(p, date),
+                outlook = if (p.started == 0) null else outlook(p, date, id.lesson),
             )
         }
 
@@ -103,9 +105,10 @@ data class ProgressText(
         private fun outlook(
             p: CourseProgress,
             date: LocalDate,
+            lesson: LessonWord,
         ): String? {
             if (p.ahead == 0) return "Все слова курса начаты."
-            if (p.waitsForLessons) return "Все слова приложения начаты. Новые появятся со${NBSP}следующим уроком."
+            if (p.waitsForLessons) return "Все слова приложения начаты. Новые появятся со${NBSP}${lesson.next}."
             val days = p.daysToStartAll ?: return null
             return "При таком темпе весь курс будет начат ${Russian.byDate(date.plusDays(days.toLong()), date)}."
         }
@@ -113,12 +116,14 @@ data class ProgressText(
         private fun help(
             p: CourseProgress,
             course: Course?,
+            lesson: LessonWord,
         ): String =
             buildString {
                 append("Запомнено$NBSP— слово, обе карточки которого, узнавание и${NBSP}вспоминание, ")
                 append("повторяются с${NBSP}интервалом от${NBSP}${CourseProgress.MATURE_DAYS}${NBSP}дня. ")
                 append("В${NBSP}процессе$NBSP— начатые слова, которые ещё закрепляются. ")
-                append("Впереди$NBSP— ещё не${NBSP}начатые слова, в${NBSP}том числе слова уроков, которых пока нет в${NBSP}приложении.")
+                append("Впереди$NBSP— ещё не${NBSP}начатые слова, ")
+                append("в${NBSP}том числе слова ${lesson.of}, которых пока нет в${NBSP}приложении.")
                 if (course != null && course.levels.isNotEmpty()) {
                     append("\n\nВ курсе ${p.courseWords} ${Russian.plural(p.courseWords, "слово", "слова", "слов")}: ")
                     append(course.levels.joinToString(", ") { "${it.name}$NBSP— ${it.words}" })
@@ -130,7 +135,7 @@ data class ProgressText(
                                     .filter { it.inApp > 0 }
                                     .map { it.number }
                                     .takeIf { it.isNotEmpty() }
-                                    ?.let { "${level.name}, ${lessonList(it)}" }
+                                    ?.let { "${level.name}, ${lessonList(it, lesson)}" }
                             }
                     if (lessons.isNotEmpty()) append(": ${lessons.joinToString("; ")}")
                     append(".")
@@ -140,14 +145,32 @@ data class ProgressText(
                 append("новых слов в${NBSP}порции становится больше, если меньше ${percent(NewCardMix.LOW)}$NBSP— меньше.")
             }
 
-        private fun lessonList(numbers: List<Int>): String {
+        private fun lessonList(
+            numbers: List<Int>,
+            lesson: LessonWord,
+        ): String {
             val sorted = numbers.sorted()
-            if (sorted.size == 1) return "урок ${sorted[0]}"
+            if (sorted.size == 1) return "${lesson.one} ${sorted[0]}"
             val contiguous = sorted.zipWithNext().all { (a, b) -> b == a + 1 }
-            return "уроки " + if (contiguous && sorted.size > 2) "${sorted.first()}–${sorted.last()}" else sorted.joinToString(", ")
+            val list = if (contiguous && sorted.size > 2) "${sorted.first()}–${sorted.last()}" else sorted.joinToString(", ")
+            return "${lesson.several} $list"
         }
 
-        fun part(part: CourseProgress.Part): String = "${part.level}, урок ${part.lesson}" + (part.part?.let { ", часть $it" } ?: "")
+        fun part(
+            part: CourseProgress.Part,
+            lesson: LessonWord,
+        ): String = "${part.level}, ${lesson.one} ${part.lesson}" + (part.part?.let { ", часть $it" } ?: "")
+
+        /** "1090 слов, 12 глав" */
+        fun size(
+            course: Course,
+            id: CourseId,
+        ): String {
+            val lessons = course.levels.sumOf { it.lessons.size }
+            return "${words(course.words)}, $lessons$NBSP${Russian.plural(lessons, id.lesson.one, id.lesson.few, id.lesson.of)}"
+        }
+
+        private fun words(n: Int) = "$n$NBSP${Russian.plural(n, "слово", "слова", "слов")}"
 
         fun cards(n: Int) = "$n$NBSP${Russian.plural(n, "карточка", "карточки", "карточек")}"
 

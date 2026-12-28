@@ -14,7 +14,7 @@ import com.ichi2.anki.libanki.DeckId
 import kotlin.math.roundToInt
 
 /**
- * "Начать учиться": one tap continues the daily session of the word deck.
+ * "Начать учиться": one tap continues the daily session of the active course.
  *
  * It sits in one row with the add button of the deck list, filling the width to its left,
  * and is hidden while the add menu is open or the add button is hidden (deck search).
@@ -22,8 +22,11 @@ import kotlin.math.roundToInt
 object StartStudyingButton {
     private const val GAP_DP = 12
 
-    /** The deck which the button studies, `null` until the bundled deck has been imported */
-    fun deckToStudy(col: Collection): DeckId? = col.decks.byName(WordDeck.ROOT)?.id
+    /** The deck which the button studies, `null` until the deck of the course has been imported */
+    fun deckToStudy(
+        col: Collection,
+        course: CourseId,
+    ): DeckId? = col.decks.byName(course.root)?.id
 
     fun attach(
         fabRoot: CoordinatorLayout,

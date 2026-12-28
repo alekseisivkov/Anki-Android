@@ -56,7 +56,7 @@ class Repeats(
     private fun Collection.word(id: String): NoteId? = db.queryLongList("select id from notes where guid = ?", "wl-$id").firstOrNull()
 
     companion object {
-        private const val FILE = "wordlearner/repeats.json"
+        private const val FILE = "repeats.json"
 
         fun parse(json: String): Repeats {
             val array = JSONArray(json)
@@ -68,11 +68,14 @@ class Repeats(
         }
 
         /** Empty when the app was built without the private word data */
-        fun load(context: Context): Repeats =
+        fun load(
+            context: Context,
+            course: CourseId,
+        ): Repeats =
             try {
                 parse(
                     context.assets
-                        .open(FILE)
+                        .open("${course.assets}/$FILE")
                         .bufferedReader()
                         .use { it.readText() },
                 )

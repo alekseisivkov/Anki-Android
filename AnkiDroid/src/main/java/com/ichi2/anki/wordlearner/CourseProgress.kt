@@ -6,7 +6,7 @@ import com.ichi2.anki.libanki.Collection
 import kotlin.math.ceil
 
 /**
- * Progress towards the goal of the app: every word of the course learned and remembered.
+ * Progress towards the goal of the app: every word of one course learned and remembered.
  *
  * A word is one note; it is *remembered* when all its cards are mature (an interval of at least [MATURE_DAYS] days,
  * Anki's standard), *in progress* when it was introduced but is not remembered yet. Everything else is *ahead*:
@@ -74,14 +74,10 @@ data class CourseProgress(
         // every query must start with "select": the backend discards the undo history after any other statement
         fun compute(
             col: Collection,
+            id: CourseId,
             course: Course?,
         ): CourseProgress {
-            val dids =
-                col.decks
-                    .allNamesAndIds()
-                    .filter { WordDeck.isWordDeck(it.name) }
-                    .joinToString(",") { it.id.toString() }
-                    .ifEmpty { "-1" }
+            val dids = id.deckIds(col)
             val inDecks = "(did in ($dids) or odid in ($dids))"
             val cardInDecks = "(c.did in ($dids) or c.odid in ($dids))"
             val today = col.sched.today
@@ -170,8 +166,8 @@ data class CourseProgress(
                 dueTomorrow = dueTomorrow,
                 dueWeek = dueWeek,
                 wordsPerDay = pace(firstDays),
-                current = currentPart(col, inDecks, cardInDecks),
-                success = NewCardMix.success(col),
+                current = currentPart(col, id, inDecks, cardInDecks),
+                success = NewCardMix.success(col, id),
             )
         }
 
@@ -190,6 +186,7 @@ data class CourseProgress(
 
         private fun currentPart(
             col: Collection,
+            id: CourseId,
             inDecks: String,
             cardInDecks: String,
         ): Part? {
@@ -207,13 +204,14 @@ data class CourseProgress(
                                 "join cards c on c.id = r.cid where r.ease > 0 and $cardInDecks order by r.id desc limit 1",
                         ).firstOrNull()
                     ?: return null
-            return col.decks.name(did).let(::parsePart)
+            return parsePart(id, col.decks.name(did))
         }
 
-        private val PART = Regex("""^${WordDeck.ROOT}::(\w+)::Lektion (\d+)(?:::Teil (\d+))?""")
-
-        fun parsePart(deckName: String): Part? =
-            PART.find(deckName)?.let { m ->
+        fun parsePart(
+            id: CourseId,
+            deckName: String,
+        ): Part? =
+            Regex("""^${id.root}::(\w+)::${id.lessonDeck} (\d+)(?:::Teil (\d+))?""").find(deckName)?.let { m ->
                 Part(m.groupValues[1], m.groupValues[2].toInt(), m.groupValues[3].toIntOrNull())
             }
     }

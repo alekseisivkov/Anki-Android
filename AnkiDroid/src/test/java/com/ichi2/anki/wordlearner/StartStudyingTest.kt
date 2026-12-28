@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class StartStudyingTest : RobolectricTest() {
     private fun addWord(): Long {
-        val did = addDeck("${WordDeck.ROOT}::A2::Lektion 01::Teil 1")
+        val did = addDeck("Deutsch::A2::Lektion 01::Teil 1")
         val note = addBasicNote("Grund", "причина")
         col.setDeck(note.cardIds(col), did)
         return note.cardIds(col).first()
@@ -29,14 +29,14 @@ class StartStudyingTest : RobolectricTest() {
     @Test
     fun `there is nothing to study before the word deck exists`() {
         addDeck("Other")
-        assertNull(StartStudyingButton.deckToStudy(col))
+        assertNull(StartStudyingButton.deckToStudy(col, CourseId.PLUSPUNKT))
     }
 
     @Test
     fun `the button studies the root deck, wherever the selection was`() {
         addWord()
         col.decks.select(addDeck("Other"))
-        assertEquals(col.decks.byName(WordDeck.ROOT)!!.id, StartStudyingButton.deckToStudy(col))
+        assertEquals(col.decks.byName("Deutsch")!!.id, StartStudyingButton.deckToStudy(col, CourseId.PLUSPUNKT))
     }
 
     @Test
@@ -50,7 +50,7 @@ class StartStudyingTest : RobolectricTest() {
             findViewById<View>(R.id.wl_progress_start).performClick()
             advanceRobolectricLooper()
             assertEquals(Reviewer::class.java.name, shadowOf(this).nextStartedActivity?.component?.className)
-            assertEquals(col.decks.byName(WordDeck.ROOT)!!.id, col.decks.selected())
+            assertEquals(col.decks.byName("Deutsch")!!.id, col.decks.selected())
         }
     }
 

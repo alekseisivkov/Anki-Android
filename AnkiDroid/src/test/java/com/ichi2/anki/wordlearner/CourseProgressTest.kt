@@ -53,7 +53,7 @@ class CourseProgressTest : RobolectricTest() {
         col.db.execute("insert into revlog values (?,?,0,?,1,1,2500,?,1)", id, cid, ease, millis)
     }
 
-    private fun progress(course: Course? = this.course) = CourseProgress.compute(col, course)
+    private fun progress(course: Course? = this.course) = CourseProgress.compute(col, CourseId.PLUSPUNKT, course)
 
     @Test
     fun `a word is remembered when both of its cards are mature`() {
@@ -135,7 +135,7 @@ class CourseProgressTest : RobolectricTest() {
     @Test
     fun `the current part is where the next new words come from`() {
         val started = addWords(1, TEIL_1).single()
-        addWords(1, "${WordDeck.ROOT}::A2::Lektion 01::Teil 2")
+        addWords(1, "Deutsch::A2::Lektion 01::Teil 2")
         started.wordCards().forEach(::mature)
         assertEquals(Part("A2", 1, 2), progress().current)
     }
@@ -196,9 +196,11 @@ class CourseProgressTest : RobolectricTest() {
 
     @Test
     fun `deck names become parts of lessons`() {
-        assertEquals(Part("A2", 1, 2), CourseProgress.parsePart("Deutsch::A2::Lektion 01::Teil 2"))
-        assertEquals(Part("B1", 12, null), CourseProgress.parsePart("Deutsch::B1::Lektion 12"))
-        assertNull(CourseProgress.parsePart("Deutsch::A2"))
+        assertEquals(Part("A2", 1, 2), CourseProgress.parsePart(CourseId.PLUSPUNKT, "Deutsch::A2::Lektion 01::Teil 2"))
+        assertEquals(Part("B1", 12, null), CourseProgress.parsePart(CourseId.PLUSPUNKT, "Deutsch::B1::Lektion 12"))
+        assertNull(CourseProgress.parsePart(CourseId.PLUSPUNKT, "Deutsch::A2"))
+        assertEquals(Part("A2", 7, 1), CourseProgress.parsePart(CourseId.NETZWERK, "Netzwerk::A2::Kapitel 07::Teil 1"))
+        assertNull(CourseProgress.parsePart(CourseId.NETZWERK, "Deutsch::A2::Lektion 01::Teil 2"))
     }
 
     @Test
@@ -214,10 +216,28 @@ class CourseProgressTest : RobolectricTest() {
         assertEquals(Course.Lesson(1, 69, 69), parsed.levels[0].lessons[0])
     }
 
+    @Test
+    fun `the courses are counted separately`() {
+        val own = addWords(3).first()
+        val other = addWords(2, "Netzwerk::A2::Kapitel 01::Teil 1")
+        own.wordCards().forEach(::mature)
+        other.forEach { note -> note.wordCards().forEach { setCard(it, type = 2, queue = 2, ivl = 5, due = col.sched.today.toLong()) } }
+        other.forEach { answer(it.wordCards().first(), daysAgo = 0) }
+
+        val pluspunkt = CourseProgress.compute(col, CourseId.PLUSPUNKT, null)
+        assertEquals(listOf(3, 1, 0), listOf(pluspunkt.wordsInApp, pluspunkt.remembered, pluspunkt.inProgress))
+        assertEquals(listOf(0, 0), listOf(pluspunkt.today.answers, pluspunkt.today.due))
+        assertEquals(Part("A2", 1, 1), pluspunkt.current)
+
+        val netzwerk = CourseProgress.compute(col, CourseId.NETZWERK, null)
+        assertEquals(listOf(2, 0, 2), listOf(netzwerk.wordsInApp, netzwerk.remembered, netzwerk.inProgress))
+        assertEquals(listOf(2, 4), listOf(netzwerk.today.answers, netzwerk.today.due))
+    }
+
     companion object {
         private const val DAY = 86_400L
-        private const val TEIL_1 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 1"
-        private const val TEIL_2 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 2"
-        private const val TEIL_3 = "${WordDeck.ROOT}::A2::Lektion 01::Teil 3"
+        private const val TEIL_1 = "Deutsch::A2::Lektion 01::Teil 1"
+        private const val TEIL_2 = "Deutsch::A2::Lektion 01::Teil 2"
+        private const val TEIL_3 = "Deutsch::A2::Lektion 01::Teil 3"
     }
 }
