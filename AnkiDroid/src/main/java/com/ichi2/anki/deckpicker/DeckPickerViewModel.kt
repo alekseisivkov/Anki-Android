@@ -42,6 +42,7 @@ import com.ichi2.anki.reviewreminders.ScheduleRemindersDestination
 import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.syncAuth
 import com.ichi2.anki.utils.Destination
+import com.ichi2.anki.wordlearner.CourseId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -154,12 +155,15 @@ class DeckPickerViewModel :
             tree.onlyHasDefaultDeck() && noCards
         }.stateIn(viewModelScope, SharingStarted.Eagerly, initialValue = null)
 
+    /** `null` until the course is known: the cards of all decks are counted */
+    val flowOfActiveCourse = MutableStateFlow<CourseId?>(null)
+
     // Sum the top-level decks rather than the root, whose aggregate the backend
     // caps at 9999 (issue #17605). See DeckNode.totalCardsDue.
     val flowOfCardsDue =
-        combine(flowOfDeckDueTree, flowOfDeckListInInitialState) { tree, inInitialState ->
+        combine(flowOfDeckDueTree, flowOfDeckListInInitialState, flowOfActiveCourse) { tree, inInitialState, course ->
             if (tree == null || inInitialState != false) return@combine null
-            tree.totalCardsDue()
+            tree.totalCardsDue { course == null || course.hasDeck(it.fullDeckName) }
         }
 
     /** "Studied N cards in 0 seconds today */

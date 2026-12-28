@@ -115,8 +115,11 @@ data class DeckNode(
      * backend caps it at the 9999 daily limit. Per-deck counts already apply
      * each deck's daily limits, so subdecks sharing a parent limit are not
      * double-counted (issue 17605).
+     *
+     * @param include which of the top-level decks are counted
      */
-    fun totalCardsDue(): Int = children.sumOf { it.newCount + it.revCount + it.lrnCount }
+    fun totalCardsDue(include: (DeckNode) -> Boolean = { true }): Int =
+        children.filter(include).sumOf { it.newCount + it.revCount + it.lrnCount }
 
     /**
      * The node with [did] [deckId], if it is either this node or a descendant.

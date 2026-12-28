@@ -2383,6 +2383,7 @@ open class DeckPicker :
         withProgress { BundledDeck.importIfNeeded(this@DeckPicker, course) }
         // only now: when the import fails, the old course stays
         ActiveCourse.set(this, course)
+        viewModel.flowOfActiveCourse.value = course
         withCol {
             if (isNew) decks.byName(course.root)?.let { decks.select(it.id) }
             NewCardMix.prepareToday(this, course)

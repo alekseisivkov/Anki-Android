@@ -95,6 +95,26 @@ class CourseSwitchTest : RobolectricTest() {
     }
 
     @Test
+    fun `the title counts the cards of the active course only`() {
+        repeat(2) { addWord(CourseId.PLUSPUNKT) }
+        addWord(CourseId.NETZWERK)
+        ActiveCourse.set(targetContext, CourseId.PLUSPUNKT)
+        CourseId.entries.forEach(::pretendImported)
+        deckPicker {
+            suspend fun title(course: CourseId): String {
+                openCourse(course)
+                viewModel.loadDeckCounts?.join()
+                advanceRobolectricLooper()
+                return supportActionBar?.subtitle.toString()
+            }
+            assertEquals("2 cards due", title(CourseId.PLUSPUNKT))
+            assertEquals("1 card due", title(CourseId.NETZWERK))
+            // the counts are the same as before: only the course changes
+            assertEquals("2 cards due", title(CourseId.PLUSPUNKT))
+        }
+    }
+
+    @Test
     fun `opening a deck of the other course does not switch`() {
         CourseId.entries.forEach { addWord(it) }
         ActiveCourse.set(targetContext, CourseId.PLUSPUNKT)
